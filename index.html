@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <title>계좌 내역 관리</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background-color: #121212;
+      color: #e0e0e0;
+      padding: 20px;
+    }
+    input, button {
+      padding: 5px;
+      margin: 5px 0;
+      border-radius: 4px;
+      border: none;
+    }
+    button {
+      cursor: pointer;
+      background-color: #1e88e5;
+      color: white;
+    }
+    button:hover {
+      background-color: #1565c0;
+    }
+    table {
+      width: 100%;
+      margin-top: 20px;
+      border-collapse: collapse;
+      color: #e0e0e0;
+    }
+    th, td {
+      border-bottom: 1px solid #333;
+      padding: 8px;
+      text-align: left;
+    }
+    .delete-btn {
+      background-color: #e53935;
+    }
+    .delete-btn:hover {
+      background-color: #b71c1c;
+    }
+    td.deposit { color: #4caf50; } /* 입금 초록 */
+    td.withdraw { color: #f44336; } /* 출금 빨강 */
+  </style>
+</head>
+<body>
+
+  <h1>내 계좌 관리</h1>
+  <h2>잔액: <span id="balance">0</span>원</h2>
+
+  <div>
+    <input type="text" id="name" placeholder="거래 상대 이름">
+    <input type="number" id="amount" placeholder="금액">
+    <button onclick="addTransaction(true)">입금 (+)</button>
+    <button onclick="addTransaction(false)">출금 (-)</button>
+  </div>
+
+  <table id="historyTable">
+    <thead>
+      <tr>
+        <th>이름</th>
+        <th>금액</th>
+        <th>타입</th>
+        <th>시간</th>
+        <th>삭제</th>
+      </tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+
+  <!-- Firebase 9.x compat -->
+  <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
+
+  <script>
+    const firebaseConfig = {
+      apiKey: "AIzaSyDtDxEbsIJ3VKvqbA9iNtV6bW3yOffaObw",
+      authDomain: "accountviewer-b9dd0.firebaseapp.com",
+      databaseURL: "https://accountviewer-b9dd0-default-rtdb.firebaseio.com",
+      projectId: "accountviewer-b9dd0",
+      storageBucket: "accountviewer-b9dd0.firebasestorage.app",
+      messagingSenderId: "341313096592",
+      appId: "1:341313096592:web:7bba9934662620fbc50115",
+      measurementId: "G-D84WEKVMZ8"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+
+    let balance = 0;
+
+    function updateBalanceUI() {
+      document.getElementById('balance').innerText = balance.toLocaleString();
+    }
+
+    function loadData() {
+      db.ref('account').get().then(snapshot => {
+        if(snapshot.exists()) {
+          const data = snapshot.val();
+          balance = data.balance || 0;
+          updateBalanceUI();
+          updateHistoryTable(data.history || {});
+        } else {
+          // DB에 처음 연결될 때 초기값 세팅
+          db.ref('account').set({ balance: 0, history: {} });
+          balance = 0;
+          updateBalanceUI();
+        }
+      });
+    }
+
+    function updateHistoryTable(history) {
+      const tbody = document.querySelector('#historyTable tbody');
+      tbody.innerHTML = '';
+      Object.keys(history).forEach(key => {
+        const item = history[key];
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>${item.name}</td>
+          <td class="${item.type === '입금' ? 'deposit' : 'withdraw'}">
+            ${item.amount.toLocaleString()}원
+          </td>
+          <td>${item.type}</td>
+          <td>${new Date(item.time).toLocaleString()}</td>
+          <td><button class="delete-btn" onclick="deleteTransaction('${key}', ${item.amount})">삭제</button></td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function addTransaction(isDeposit) {
+      const nameInput = document.getElementById('name');
+      const amountInput = document.getElementById('amount');
+      const name = nameInput.value.trim();
+      const amount = Number(amountInput.value);
+      if(!name || !amount) return alert("이름과 금액을 모두 입력하세요.");
+
+      const txnAmount = isDeposit ? amount : -amount;
+      const txnRef = db.ref('account/history').push();
+      txnRef.set({
+        name,
+        amount: txnAmount,
+        time: Date.now(),
+        type: isDeposit ? "입금" : "출금"
+      });
+
+      balance += txnAmount;
+      db.ref('account/balance').set(balance);
+
+      nameInput.value = '';
+      amountInput.value = '';
+
+      loadData();
+    }
+
+    function deleteTransaction(key, txnAmount) {
+      if(confirm("정말 삭제하시겠습니까?")) {
+        db.ref('account/history/' + key).remove();
+        balance -= txnAmount;
+        db.ref('account/balance').set(balance);
+        loadData();
+      }
+    }
+
+    loadData();
+  </script>
+
+</body>
+</html>
